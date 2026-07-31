@@ -7,6 +7,12 @@
 *.ps1 text eol=crlf
 *.vbs text eol=crlf
 
+# Container entrypoints MUST stay LF. A CRLF shebang line makes Linux fail with
+# "no such file or directory" on a script that plainly exists.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+
 # Binary assets — never touch.
 *.png binary
 *.ico binary

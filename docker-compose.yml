@@ -1,23 +1,19 @@
-# VikProxy — fully local stack.
+# Netlens — the entire stack in containers. Docker Desktop is the only
+# prerequisite: no pnpm, no cargo, no rustup on the host.
 #
-# Default (no profile): just Postgres + Adminer. This is the reliable path —
-# you run the web + api with `pnpm dev` on the host and the Rust agent with
-# `cargo run`. The database is the only thing containerized.
+#   ./start.ps1                                   # recommended (detects LAN IP, trusts the CA)
+#   docker compose up -d --build                  # equivalent raw command
+#   docker compose --profile tools up -d adminer  # optional DB browser on :8080
 #
-#   docker compose up -d            # start Postgres + Adminer
-#   pnpm --filter @vik/db migrate   # create the schema
-#   pnpm dev                        # web :3000 + api :4000 on the host
+#   Dashboard  http://localhost:3000   login admin@netlens.local / netlens123
+#   API        http://localhost:4000   health: /health
+#   Proxy      <this machine>:9090     point a browser or phone here
+#   Root CA    ./.netlens/netlens-ca.crt -> import into the Windows trust store
 #
-# Optional full-stack (profile "full"): also build + run the web and api in
-# containers. Requires the app code to compile first (see docs/LOCAL_SETUP.md).
-#
-#   docker compose --profile full up --build
-#
-# The Rust agent ALWAYS runs on the host, never in a container: it binds a local
-# proxy port and installs a root CA into your OS/browser trust store, which a
-# container can't do for your machine.
+# `name:` is set explicitly so the project is decoupled from the directory name —
+# renaming or moving the repo folder will not orphan these containers/volumes.
 
-name: vikproxy
+name: netlens
 
 services:
   db:
@@ -26,62 +22,133 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: vikproxy
+      POSTGRES_DB: netlens
+    # Loopback-only: unlike the proxy, the database has no business on the LAN.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - vikproxy_pgdata:/var/lib/postgresql/data
+      - netlens_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d vikproxy"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d netlens"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
-  # Lightweight web UI for the database at http://localhost:8080
-  # (System: PostgreSQL, Server: db, User/Pass: postgres, DB: vikproxy)
-  adminer:
-    image: adminer:4
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    depends_on:
-      db:
-        condition: service_healthy
-
-  # ---- optional: run the backend in a container (profile "full") ----
   api:
-    profiles: ["full"]
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/vikproxy?schema=public
-      DIRECT_URL: postgresql://postgres:postgres@db:5432/vikproxy?schema=public
+      NODE_ENV: production
+      # Read by BOTH the Prisma CLI (db push, at entrypoint) and the generated
+      # client at runtime. DIRECT_URL is mandatory, not redundant: schema.prisma
+      # declares `directUrl`, and db push hard-errors if it is unset.
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/netlens?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@db:5432/netlens?schema=public
       API_PORT: "4000"
-      JWT_SECRET: local-dev-secret-change-me
+      JWT_SECRET: ${NETLENS_JWT_SECRET:-local-dev-secret-change-me}
+      JWT_EXPIRES_IN: 15m
+      REFRESH_EXPIRES_IN: 30d
       CORS_ORIGIN: http://localhost:3000
-      AGENT_PAIRING_SECRET: local-dev-pairing-secret
+      AGENT_PAIRING_SECRET: ${NETLENS_PAIRING_SECRET:-local-dev-pairing-secret}
+      # Must equal the agent's persisted agent-id. agent.gateway's onHello does
+      # `if (!ok || !agent) close(4401)`, so pairing fails outright unless the
+      # seed created an Agent row with exactly this id.
+      AGENT_ID: ${NETLENS_AGENT_ID:-00000000-0000-7000-8000-0000000000a1}
+      BOOTSTRAP_EMAIL: ${NETLENS_EMAIL:-admin@netlens.local}
+      BOOTSTRAP_PASSWORD: ${NETLENS_PASSWORD:-netlens123}
+      BLOB_LOCAL_DIR: /data/blobs
     ports:
       - "4000:4000"
+    volumes:
+      - netlens_blobs:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # NEXT_PUBLIC_* are inlined into the CLIENT bundle by `next build`, so
+        # they are build args, not runtime env. Two consequences:
+        #   1. They must be reachable from the BROWSER (which runs on Windows),
+        #      so localhost:4000 — never api:4000, which only resolves in-network.
+        #   2. Changing them needs `docker compose build web`; a restart is not
+        #      enough.
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+        NEXT_PUBLIC_WS_URL: ws://localhost:4000
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  agent:
+    build:
+      context: ./apps/agent
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      AGENT_PROXY_HOST: 0.0.0.0
+      AGENT_PROXY_PORT: "9090"
+      # Compose DNS. Nest's global 'api' prefix does not apply to WebSocket
+      # gateway paths — the gateway attaches to the raw HTTP server — so this is
+      # /agent, not /api/agent.
+      AGENT_BACKEND_WS: ws://api:4000/agent
+      # NOTE the name difference: the Rust agent's clap env is
+      # AGENT_PAIRING_TOKEN, while the API and the seed script read
+      # AGENT_PAIRING_SECRET. Same secret, two spellings.
+      AGENT_PAIRING_TOKEN: ${NETLENS_PAIRING_SECRET:-local-dev-pairing-secret}
+      AGENT_DATA_DIR: /data
+      NETLENS_AGENT_ID: ${NETLENS_AGENT_ID:-00000000-0000-7000-8000-0000000000a1}
+      # Without this the dashboard advertises this container's 172.x bridge IP,
+      # which no phone on the LAN can reach. ./start.ps1 writes HOST_LAN_IP.
+      AGENT_ADVERTISE_HOST: ${HOST_LAN_IP:-}
+      RUST_LOG: info
+    ports:
+      # Explicit 0.0.0.0 so LAN devices can reach the proxy, independent of any
+      # Docker Desktop setting that restricts default publishing to loopback.
+      # Also needs a Windows Defender inbound rule for TCP 9090 and a Private
+      # network profile — see README.
+      - "0.0.0.0:9090:9090"
+    volumes:
+      # A bind mount, deliberately not a named volume: the host has to READ
+      # netlens-ca.crt to import it into the Windows trust store, and a named
+      # volume lives inside the Docker Desktop WSL2 VM.
+      - ./.netlens:/data
+    extra_hosts:
+      # lets the proxy reach services running on the Windows host itself
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Lightweight DB browser. Off by default; `--profile tools` to start it.
+  # (System: PostgreSQL, Server: db, User/Pass: postgres, DB: netlens)
+  adminer:
+    profiles: ["tools"]
+    image: adminer:4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
 
-  # ---- optional: run the dashboard in a container (profile "full") ----
-  web:
-    profiles: ["full"]
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-    restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:4000
-      NEXT_PUBLIC_WS_URL: ws://localhost:4000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - api
-
 volumes:
-  vikproxy_pgdata:
+  netlens_pgdata:
+  netlens_blobs:

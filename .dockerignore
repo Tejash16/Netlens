@@ -1,0 +1,32 @@
+# Both the api and web images build with the repo root as context and do
+# `COPY . .`, so without this .git alone is copied on every build — and once
+# anyone runs pnpm install on the host, Windows-native node_modules (Prisma
+# engines, Next SWC binaries) would be copied over the container's Linux ones.
+
+.git
+.gitignore
+.gitattributes
+
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/*.tsbuildinfo
+apps/agent/target
+
+# agent data dir (root CA key/cert) and local blob storage
+.netlens
+.blobstore
+
+.env
+.env.local
+.env.*.local
+*.log
+
+# not needed to build anything
+docs
+brand
+README.md
+CLAUDE.md
+LICENSE
+start.ps1

@@ -25,6 +25,11 @@ target/
 *.crt
 *.key
 
+# agent data dir, bind-mounted into the agent container: root CA key/cert +
+# the persisted agent-id. Contains a private key that can mint a cert for any
+# host — must never be committed or synced to cloud storage.
+.netlens/
+
 # local database files
 prisma/*.db
 

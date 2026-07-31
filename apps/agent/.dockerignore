@@ -1,0 +1,5 @@
+# The agent image builds from ./apps/agent as its context.
+target
+README.md
+Dockerfile
+.dockerignore
