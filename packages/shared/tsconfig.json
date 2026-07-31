@@ -1,8 +1,22 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // CommonJS output: apps/api is CJS and require()s this package. Emitting ESM
+    // here would drag in require(ESM) interop, which is exactly what used to
+    // force `node --experimental-transform-types` on every entry point.
+    // Node16 (rather than the deprecated node10 "Node") derives the format from
+    // package.json, which has no "type" field -> CommonJS.
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "lib": ["ES2022"],
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "src",
+    "composite": false,
+    "declaration": true,
+    // Relaxed to match apps/api/tsconfig.json. The base config turns these on
+    // repo-wide, but this package predates ever being compiled.
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false
   },
   "include": ["src"]
 }

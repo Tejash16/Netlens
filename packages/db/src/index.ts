@@ -10,11 +10,12 @@ export const prisma =
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 
-// NOTE: Do NOT use `export * from '@prisma/client'` here.
-// The API is CommonJS and loads this ESM file via `require()`. When an ESM
-// module re-exports all names from a CommonJS dependency (@prisma/client) with
-// `export *`, Node's require(ESM) interop drops the module's OWN local exports
-// (including the `prisma` singleton above), leaving `prisma === undefined`.
-// Explicit re-exports keep both the local exports and the Prisma names intact.
+// NOTE: this package emits CommonJS (tsconfig.json sets module Node16 and
+// package.json has no "type" field), so apps/api can `require()` it directly.
+// Do NOT reintroduce an ESM entry or point `main` back at ./src/index.ts:
+// require(ESM) interop drops a module's OWN local exports when it also
+// `export *`s from a CJS dependency, which silently left `prisma === undefined`
+// the last time this package was ESM. The explicit re-exports below are correct
+// either way -- keep them.
 export { PrismaClient, Prisma, Role, Plan } from '@prisma/client';
 export type * from '@prisma/client';
