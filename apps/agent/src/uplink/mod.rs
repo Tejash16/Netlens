@@ -131,12 +131,15 @@ impl Uplink {
         // Handshake. Report our LAN IP + proxy port so the dashboard can show
         // the phone exactly where to point its proxy (re-detected each connect,
         // so a Wi-Fi IP change is picked up on the next reconnect).
+        //
+        // An explicit --advertise-host wins over detection: in a container the
+        // detected address is the bridge IP, which no phone on the LAN can reach.
         let hello = AgentToBackend::Hello {
             version: WIRE_VERSION,
             agent_id: self.config.agent_id.clone(),
             platform: current_platform().to_string(),
             pairing_token: self.config.pairing_token.clone(),
-            lan_ip: detect_lan_ip(),
+            lan_ip: self.config.advertise_host.clone().or_else(detect_lan_ip),
             proxy_port: self.config.proxy_port(),
         };
         write.send(Message::Text(serde_json::to_string(&hello)?)).await?;

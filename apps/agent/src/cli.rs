@@ -4,10 +4,10 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-/// VikProxy desktop agent — capture HTTP/HTTPS traffic and stream it to the
-/// VikProxy backend.
+/// Netlens desktop agent — capture HTTP/HTTPS traffic and stream it to the
+/// Netlens backend.
 #[derive(Debug, Parser)]
-#[command(name = "vik-agent", version, about)]
+#[command(name = "netlens-agent", version, about)]
 pub struct Cli {
     /// Local port the proxy listens on. Env: AGENT_PROXY_PORT.
     #[arg(long, env = "AGENT_PROXY_PORT")]
@@ -32,7 +32,14 @@ pub struct Cli {
     #[arg(long, env = "AGENT_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
 
-    /// Logging filter (e.g. "info", "vik_agent=debug"). Env: RUST_LOG.
+    /// Host/IP advertised to the dashboard as the address a phone should point
+    /// its proxy at. Required when the agent runs in a container: the
+    /// auto-detected interface address is then the container's bridge IP
+    /// (172.x), which nothing on the LAN can reach. Env: AGENT_ADVERTISE_HOST.
+    #[arg(long, env = "AGENT_ADVERTISE_HOST")]
+    pub advertise_host: Option<String>,
+
+    /// Logging filter (e.g. "info", "netlens_agent=debug"). Env: RUST_LOG.
     #[arg(long, env = "RUST_LOG", default_value = "info")]
     pub log: String,
 

@@ -19,6 +19,9 @@ pub struct AgentConfig {
     pub agent_id: String,
     /// Directory holding the root CA key/cert and agent state.
     pub data_dir: PathBuf,
+    /// Overrides the auto-detected LAN IP reported to the dashboard. Set when
+    /// running in a container, where detection would yield the bridge IP.
+    pub advertise_host: Option<String>,
     /// Bounded capacity of the flow-event channel to the uplink. When full,
     /// oldest events are dropped and counted in `agent.stats`.
     pub event_queue_capacity: usize,
@@ -59,6 +62,10 @@ impl AgentConfig {
             pairing_token: cli.pairing_token.clone().unwrap_or_default(),
             agent_id: load_or_create_agent_id(&data_dir),
             data_dir,
+            // `.filter` is load-bearing: docker compose interpolates an unset
+            // ${HOST_LAN_IP:-} to an EMPTY STRING, not an absent variable, so
+            // clap hands us Some("") rather than None. Treat blank as unset.
+            advertise_host: cli.advertise_host.clone().filter(|s| !s.trim().is_empty()),
             event_queue_capacity: Self::DEFAULT_EVENT_QUEUE_CAPACITY,
             inline_body_limit: Self::DEFAULT_INLINE_BODY_LIMIT,
         })
@@ -66,12 +73,12 @@ impl AgentConfig {
 
     /// Path to the persisted root CA certificate (PEM).
     pub fn ca_cert_path(&self) -> PathBuf {
-        self.data_dir.join("vikproxy-ca.pem")
+        self.data_dir.join("netlens-ca.pem")
     }
 
     /// Path to the persisted root CA private key (PEM). Never leaves the machine.
     pub fn ca_key_path(&self) -> PathBuf {
-        self.data_dir.join("vikproxy-ca.key.pem")
+        self.data_dir.join("netlens-ca.key.pem")
     }
 
     /// The port the local proxy listens on (what a phone points its proxy at).
@@ -97,10 +104,10 @@ pub fn detect_lan_ip() -> Option<String> {
     Some(ip.to_string())
 }
 
-/// Platform-appropriate data dir: e.g. `~/Library/Application Support/VikProxy`
-/// on macOS, `%APPDATA%\VikProxy` on Windows, `~/.local/share/vikproxy` on Linux.
+/// Platform-appropriate data dir: e.g. `~/Library/Application Support/Netlens`
+/// on macOS, `%APPDATA%\Netlens` on Windows, `~/.local/share/netlens` on Linux.
 fn default_data_dir() -> Option<PathBuf> {
-    directories::ProjectDirs::from("dev", "VikProxy", "vikproxy")
+    directories::ProjectDirs::from("dev", "Netlens", "netlens")
         .map(|d| d.data_dir().to_path_buf())
 }
 
