@@ -16,6 +16,7 @@ import { FlowsModule } from './flows/flows.module';
 import { RulesModule } from './rules/rules.module';
 import { MocksModule } from './mocks/mocks.module';
 import { GatewayModule } from './gateway/gateway.module';
+import { HealthController } from './health/health.controller';
 
 @Module({
   imports: [
@@ -36,6 +37,10 @@ import { GatewayModule } from './gateway/gateway.module';
     MocksModule,
     // realtime surfaces (agent uplink + browser stream)
     GatewayModule,
+  ],
+  controllers: [
+    // GET /health — container HEALTHCHECK target (excluded from the 'api' prefix)
+    HealthController,
   ],
   providers: [
     // authenticate every route by default; opt out per-route with @Public()
