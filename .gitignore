@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+
+# builds / caches
+dist/
+.next/
+out/
+.turbo/
+coverage/
+*.tsbuildinfo
+target/
+
+# rust: Cargo.lock IS committed (this is an application, not a library)
+
+# logs
+*.log
+
+# secrets & local env
+.env
+.env.local
+.env.*.local
+
+# generated certificates / keys (the agent mints these per-machine; never commit)
+*.pem
+*.crt
+*.key
+
+# local database files
+prisma/*.db
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

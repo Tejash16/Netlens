@@ -1,0 +1,84 @@
+[package]
+name = "netlens-agent"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Netlens desktop agent — local MITM proxy that captures HTTP/HTTPS traffic and streams it to the Netlens backend."
+license = "MIT"
+authors = ["Netlens"]
+publish = false
+
+[lib]
+name = "netlens_agent"
+path = "src/lib.rs"
+
+[[bin]]
+name = "netlens-agent"
+path = "src/main.rs"
+
+[dependencies]
+# --- async runtime ---
+tokio = { version = "1.38", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
+
+# --- HTTP core ---
+# hyper 1.x is the low-level HTTP engine we drive directly for both the
+# client-facing server side and the upstream client side of the MITM.
+hyper = { version = "1.4", features = ["client", "server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["client", "server", "tokio", "http1", "http2"] }
+http = "1.1"
+http-body-util = "0.1"
+bytes = "1.6"
+
+# --- TLS / cert minting ---
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-pemfile = "2.1"
+rcgen = { version = "0.13", features = ["pem", "x509-parser"] }
+webpki-roots = "0.26"
+
+# --- backend uplink WebSocket ---
+tokio-tungstenite = { version = "0.23", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+# --- serde / wire format ---
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# --- ids / hashing ---
+uuid = { version = "1.10", features = ["v7", "serde"] }
+sha2 = "0.10"
+base64 = "0.22"
+
+# --- matching engine ---
+regex = "1.10"
+globset = "0.4"
+
+# --- body decode ---
+flate2 = "1.0"
+brotli = "6.0"
+
+# --- concurrency helpers ---
+dashmap = "6.0"
+
+# --- CLI / config ---
+clap = { version = "4.5", features = ["derive", "env"] }
+
+# --- errors / logging ---
+anyhow = "1.0"
+thiserror = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# --- misc ---
+rand = "0.8"
+directories = "5.0"        # platform config/data dirs for CA persistence
+time = { version = "0.3", features = ["formatting", "parsing"] }
+
+[dev-dependencies]
+tokio = { version = "1.38", features = ["macros", "rt", "test-util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

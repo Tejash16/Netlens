@@ -1,0 +1,87 @@
+# VikProxy — fully local stack.
+#
+# Default (no profile): just Postgres + Adminer. This is the reliable path —
+# you run the web + api with `pnpm dev` on the host and the Rust agent with
+# `cargo run`. The database is the only thing containerized.
+#
+#   docker compose up -d            # start Postgres + Adminer
+#   pnpm --filter @vik/db migrate   # create the schema
+#   pnpm dev                        # web :3000 + api :4000 on the host
+#
+# Optional full-stack (profile "full"): also build + run the web and api in
+# containers. Requires the app code to compile first (see docs/LOCAL_SETUP.md).
+#
+#   docker compose --profile full up --build
+#
+# The Rust agent ALWAYS runs on the host, never in a container: it binds a local
+# proxy port and installs a root CA into your OS/browser trust store, which a
+# container can't do for your machine.
+
+name: vikproxy
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: vikproxy
+    ports:
+      - "5432:5432"
+    volumes:
+      - vikproxy_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vikproxy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Lightweight web UI for the database at http://localhost:8080
+  # (System: PostgreSQL, Server: db, User/Pass: postgres, DB: vikproxy)
+  adminer:
+    image: adminer:4
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ---- optional: run the backend in a container (profile "full") ----
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/vikproxy?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@db:5432/vikproxy?schema=public
+      API_PORT: "4000"
+      JWT_SECRET: local-dev-secret-change-me
+      CORS_ORIGIN: http://localhost:3000
+      AGENT_PAIRING_SECRET: local-dev-pairing-secret
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ---- optional: run the dashboard in a container (profile "full") ----
+  web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_WS_URL: ws://localhost:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  vikproxy_pgdata:

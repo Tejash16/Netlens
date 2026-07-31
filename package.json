@@ -1,0 +1,27 @@
+{
+  "name": "netlens",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Netlens — a modern browser-based API debugging platform (Charles/Proxyman/HTTP Toolkit class).",
+  "packageManager": "pnpm@9.6.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "db:generate": "pnpm --filter @netlens/db prisma generate",
+    "db:migrate": "pnpm --filter @netlens/db prisma migrate dev",
+    "db:studio": "pnpm --filter @netlens/db prisma studio",
+    "agent:build": "cd apps/agent && cargo build --release"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.9",
+    "typescript": "^5.5.4",
+    "prettier": "^3.3.3"
+  }
+}

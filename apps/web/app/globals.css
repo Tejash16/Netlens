@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* --- Light theme --------------------------------------------------- */
+    --background: 220 20% 98%;
+    --foreground: 224 18% 12%;
+
+    --surface: 0 0% 100%;
+    --surface-raised: 220 24% 99%;
+    --surface-overlay: 0 0% 100%;
+
+    --muted: 220 14% 94%;
+    --muted-foreground: 220 9% 44%;
+
+    --primary: 245 80% 60%;
+    --primary-foreground: 0 0% 100%;
+
+    --accent: 245 60% 96%;
+    --accent-foreground: 245 70% 40%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 16% 89%;
+    --input: 220 16% 90%;
+    --ring: 245 80% 60%;
+
+    --glass-bg: 0 0% 100%;
+    --glass-highlight: 0 0% 100%;
+    --glass-opacity: 0.72;
+
+    --method-get: 152 58% 40%;
+    --method-post: 210 90% 54%;
+    --method-put: 32 90% 50%;
+    --method-patch: 268 70% 58%;
+    --method-delete: 0 72% 55%;
+    --method-other: 220 9% 46%;
+
+    --status-info: 210 90% 54%;
+    --status-success: 152 58% 40%;
+    --status-redirect: 32 90% 48%;
+    --status-client-error: 14 88% 52%;
+    --status-server-error: 0 72% 52%;
+
+    /* JSON viewer syntax */
+    --json-key: 245 70% 48%;
+    --json-string: 152 55% 36%;
+    --json-number: 24 85% 48%;
+    --json-boolean: 268 70% 55%;
+
+    --radius: 0.6rem;
+  }
+
+  .dark {
+    /* --- Dark theme (default surface) ---------------------------------- */
+    --background: 240 12% 6%;
+    --foreground: 220 16% 92%;
+
+    --surface: 240 10% 9%;
+    --surface-raised: 240 9% 12%;
+    --surface-overlay: 240 10% 11%;
+
+    --muted: 240 8% 16%;
+    --muted-foreground: 240 6% 60%;
+
+    --primary: 245 92% 68%;
+    --primary-foreground: 240 20% 8%;
+
+    --accent: 245 40% 20%;
+    --accent-foreground: 245 90% 84%;
+
+    --destructive: 0 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 8% 18%;
+    --input: 240 8% 20%;
+    --ring: 245 92% 68%;
+
+    --glass-bg: 240 14% 10%;
+    --glass-highlight: 250 100% 90%;
+    --glass-opacity: 0.6;
+
+    --method-get: 152 60% 52%;
+    --method-post: 210 92% 64%;
+    --method-put: 36 92% 58%;
+    --method-patch: 268 82% 72%;
+    --method-delete: 0 82% 66%;
+    --method-other: 240 6% 64%;
+
+    --status-info: 210 92% 64%;
+    --status-success: 152 60% 52%;
+    --status-redirect: 36 92% 58%;
+    --status-client-error: 18 92% 62%;
+    --status-server-error: 0 82% 66%;
+
+    /* JSON viewer syntax */
+    --json-key: 245 90% 80%;
+    --json-string: 152 60% 60%;
+    --json-number: 30 92% 66%;
+    --json-boolean: 268 82% 76%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Ambient background glow to give the app depth (Arc / Raycast feel). */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60rem 40rem at 80% -10%, hsl(var(--primary) / 0.10), transparent 60%),
+      radial-gradient(50rem 40rem at -10% 100%, hsl(268 80% 60% / 0.08), transparent 55%);
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.28);
+  }
+}
+
+@layer utilities {
+  /* Frosted glass surface. */
+  .glass {
+    background: hsl(var(--glass-bg) / var(--glass-opacity));
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid hsl(var(--border) / 0.7);
+    box-shadow: var(--tw-shadow, 0 1px 0 0 hsl(var(--glass-highlight) / 0.06) inset);
+  }
+
+  .glass-panel {
+    @apply glass rounded-lg shadow-glass;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Thin, subtle scrollbars for panels. */
+  .thin-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .thin-scrollbar::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.28);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  .thin-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.45);
+    background-clip: content-box;
+  }
+  .thin-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .text-gradient {
+    background: linear-gradient(120deg, hsl(var(--foreground)), hsl(var(--primary)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden bg-muted;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full animate-shimmer;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--foreground) / 0.06),
+      transparent
+    );
+  }
+}

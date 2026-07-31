@@ -1,0 +1,348 @@
+// Netlens data model.
+//
+// Design notes:
+//  - Multi-tenant from day one: Organization -> Workspace -> Project scope.
+//  - Hot capture data (Flow) is optimized for append + range scan. Bodies are
+//    NOT stored in Postgres beyond a small inline threshold; large bodies live
+//    in object storage (Supabase Storage / S3) referenced by blobId. This keeps
+//    the 100k-flows-per-session goal affordable.
+//  - Rules/Mocks/Breakpoints are the manipulation subsystem and are workspace
+//    scoped so they can be shared across a team.
+//  - AuditLog + Role give the enterprise RBAC story.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------- Identity
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  name          String?
+  avatarUrl     String?
+  passwordHash  String?  // null when SSO-only
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  memberships Membership[]
+  sessions    AuthSession[]
+  comments    Comment[]
+  auditLogs   AuditLog[]
+  apiTokens   ApiToken[]
+
+  @@index([email])
+}
+
+model AuthSession {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash  String
+  userAgent    String?
+  ip           String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+// -------------------------------------------------------------- Tenancy
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  plan      Plan     @default(FREE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+  workspaces  Workspace[]
+  auditLogs   AuditLog[]
+}
+
+enum Plan {
+  FREE
+  PRO
+  TEAM
+  ENTERPRISE
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model Membership {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role         @default(MEMBER)
+  createdAt      DateTime     @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Workspace {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  projects    Project[]
+  rules       Rule[]
+  mocks       Mock[]
+  collections Collection[]
+  certificates Certificate[]
+  agents      Agent[]
+
+  @@index([organizationId])
+}
+
+model Project {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  color       String?
+  createdAt   DateTime  @default(now())
+
+  sessions Session[]
+
+  @@index([workspaceId])
+}
+
+// -------------------------------------------------------------- Capture
+
+model Agent {
+  id           String    @id @default(uuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name         String
+  platform     String    // "macos" | "windows" | "linux"
+  pairingHash  String    // hash of the pairing secret
+  lastSeenAt   DateTime?
+  online       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  sessions Session[]
+
+  @@index([workspaceId])
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  agentId    String?
+  agent      Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  name       String
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  flowCount  Int       @default(0)
+
+  flows Flow[]
+
+  @@index([projectId])
+}
+
+// One captured request/response. High-volume table.
+model Flow {
+  id          String   @id // uuid v7 from agent (time sortable)
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  seq         Int
+  protocol    String
+  state       String
+
+  method      String
+  url         String
+  host        String
+  scheme      String
+  path        String
+  statusCode  Int?
+  contentType String?
+  reqSize     Int      @default(0)
+  resSize     Int      @default(0)
+  durationMs  Int?
+
+  // structured detail stored as JSONB; bodies referenced by blobId inside
+  request     Json
+  response    Json?
+  timing      Json?
+  tls         Json?
+
+  appliedRuleIds String[] @default([])
+  mocked      Boolean  @default(false)
+
+  favorite    Boolean  @default(false)
+  tags        String[] @default([])
+  comment     String?
+
+  startedAt   DateTime
+  completedAt DateTime?
+
+  wsMessages  WsMessage[]
+
+  @@index([sessionId, seq])
+  @@index([sessionId, host])
+  @@index([sessionId, statusCode])
+}
+
+model WsMessage {
+  id        String   @id @default(uuid())
+  flowId    String
+  flow      Flow     @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  direction String
+  opcode    String
+  payload   String   @db.Text
+  size      Int
+  ts        DateTime
+
+  @@index([flowId])
+}
+
+// -------------------------------------------------- Manipulation subsystem
+
+model Rule {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  enabled     Boolean   @default(true)
+  priority    Int       @default(100)
+  matcher     Json      // Matcher
+  actions     Json      // RuleAction[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, enabled, priority])
+}
+
+model Mock {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  method      String
+  urlPattern  String
+  statusCode  Int       @default(200)
+  headers     Json?
+  body        String?   @db.Text
+  delayMs     Int       @default(0)
+  enabled     Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+}
+
+// -------------------------------------------------- Collections / REST client
+
+model Collection {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parentId    String?
+  parent      Collection?  @relation("CollectionTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Collection[] @relation("CollectionTree")
+  name        String
+  createdAt   DateTime  @default(now())
+
+  requests SavedRequest[]
+
+  @@index([workspaceId])
+}
+
+model SavedRequest {
+  id           String     @id @default(uuid())
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  name         String
+  method       String
+  url          String
+  headers      Json?
+  body         String?    @db.Text
+  auth         Json?
+  pinned       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([collectionId])
+}
+
+// -------------------------------------------------- Certificates
+
+model Certificate {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  kind        String    // "root_ca" | "leaf"
+  commonName  String
+  fingerprint String
+  notBefore   DateTime
+  notAfter    DateTime
+  pemPublic   String    @db.Text
+  // private key is NOT stored server-side for root CA; it stays on the agent.
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+}
+
+// -------------------------------------------------- Collaboration + audit
+
+model Comment {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // polymorphic target: flow / rule / request
+  targetType String
+  targetId   String
+  body       String  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+}
+
+model AuditLog {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         String       // "rule.create", "session.export", ...
+  targetType     String?
+  targetId       String?
+  metadata       Json?
+  ip             String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+model ApiToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  tokenHash String   @unique
+  scopes    String[] @default([])
+  lastUsed  DateTime?
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
