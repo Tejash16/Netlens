@@ -167,7 +167,7 @@ function Row({ flow, selected, onSelect, dense }: { flow: Flow; selected: boolea
         >
           <OctagonPause className="h-3 w-3" />
         </button>
-        {flow.scheme === 'https' || flow.request.scheme === 'https' ? (
+        {flow.request.scheme === 'https' ? (
           <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />
         ) : null}
         {flow.mocked && <Zap className="h-3 w-3 shrink-0 text-primary" />}

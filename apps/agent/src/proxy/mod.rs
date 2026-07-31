@@ -39,7 +39,7 @@ use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsConnector;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use crate::breakpoint::{BreakpointRegistry, DynamicBreakpoints};
 use crate::config::AgentConfig;

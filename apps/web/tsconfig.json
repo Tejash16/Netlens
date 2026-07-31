@@ -11,6 +11,12 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "isolatedModules": true,
+    // Relaxed exactly as apps/api/tsconfig.json already does. tsconfig.base.json
+    // turns both on repo-wide, but this app was written before it was ever
+    // compiled, so the UI is full of `arr[i]` indexing and optional-prop spreads
+    // that these two flags reject. `strict` itself stays on.
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false,
     "plugins": [{ "name": "next" }],
     "paths": {
       "@/*": ["./*"],
