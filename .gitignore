@@ -1,5 +1,10 @@
 # dependencies
 node_modules/
+# pnpm's content-addressable store. Lands in the repo if pnpm is ever run with
+# the project bind-mounted into a container, and it is ~10k hash-named files.
+.pnpm-store/
+.npm/
+.cache/
 
 # builds / caches
 dist/
