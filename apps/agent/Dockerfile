@@ -21,9 +21,9 @@ FROM rust:1-bookworm AS builder
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-# No --locked: renaming the crate (vik-agent -> netlens-agent) changes this
-# package's sort position in Cargo.lock, which --locked would reject even though
-# every dependency version is unchanged. Cargo still honours the pinned versions.
+# No --locked: this crate was renamed, which moves its own entry's alphabetical
+# position in Cargo.lock. --locked would reject that reordering even though every
+# dependency version is unchanged. Cargo still honours the pinned versions.
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
     cargo build --release \
